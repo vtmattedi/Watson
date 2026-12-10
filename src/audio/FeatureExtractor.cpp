@@ -101,8 +101,9 @@ namespace watson
             allocWords(sizeof(uint32_t) * (kFftSize / 2 + 1)));
         re_ = static_cast<float *>(allocBuffer(sizeof(float) * kComplexFftSize));
         im_ = static_cast<float *>(allocBuffer(sizeof(float) * kComplexFftSize));
+        power_ = static_cast<float *>(allocBuffer(sizeof(float) * kComplexFftSize));
 
-        if (!window_ || !re_ || !im_)
+        if (!window_ || !re_ || !im_ || !power_)
         {
             window_ = nullptr;
             return false;
@@ -138,6 +139,32 @@ namespace watson
     void FeatureExtractor::configure(const DetectorParams &p)
     {
         bands_ = makeBandPlan(p);
+
+        // The cache spans every band, plus one bin either side of the beep search for the
+        // parabolic peak fit.
+        const int *all[] = {bands_.mid, bands_.high, bands_.primary, bands_.lower, bands_.shoulder,
+                            bands_.upper, bands_.tone, bands_.left, bands_.right, bands_.search};
+        int lo = kComplexFftSize, hi = 1;
+        for (const int *b : all)
+        {
+            if (empty(b))
+                continue;
+            if (b[0] < lo)
+                lo = b[0];
+            if (b[1] > hi)
+                hi = b[1];
+        }
+        if (!empty(bands_.search))
+        {
+            if (bands_.search[0] - 1 < lo)
+                lo = bands_.search[0] - 1;
+            if (bands_.search[1] + 1 > hi)
+                hi = bands_.search[1] + 1;
+        }
+        cacheLo_ = lo < 1 ? 1 : lo;
+        cacheHi_ = hi > kComplexFftSize ? kComplexFftSize : hi;
+        if (cacheHi_ < cacheLo_)
+            cacheHi_ = cacheLo_;
 
         // round(history_seconds * sample_rate / hop), half to even like
         // Python's round(); at least one window.
@@ -184,7 +211,8 @@ namespace watson
     //   E[k] = (Z[k] + conj(Z[M-k])) / 2          spectrum of the even samples
     //   O[k] = (Z[k] - conj(Z[M-k])) / 2i         spectrum of the odd samples
     //   X[k] = E[k] + exp(-2 pi i k / N) O[k]
-    float FeatureExtractor::binPower(int k) const
+    // c, s: cos and sin of 2 pi k / N.
+    float FeatureExtractor::unpackPower(int k, float c, float s) const
     {
         const int m = kComplexFftSize - k;
         const float zr = re_[k], zi = im_[k];
@@ -195,14 +223,41 @@ namespace watson
         const float orr = 0.5f * (zi + wi);
         const float oi = -0.5f * (zr - wr);
 
+        const float xr = er + c * orr + s * oi;
+        const float xi = ei + c * oi - s * orr;
+        return (xr * xr + xi * xi) * powerScale_;
+    }
+
+    float FeatureExtractor::binPower(int k) const
+    {
+        if (k >= cacheLo_ && k < cacheHi_)
+            return power_[k];
         float s, c;
         sincosf(static_cast<float>(2.0 * M_PI) * static_cast<float>(k) /
                     static_cast<float>(kFftSize),
                 &s, &c);
+        return unpackPower(k, c, s);
+    }
 
-        const float xr = er + c * orr + s * oi;
-        const float xi = ei + c * oi - s * orr;
-        return (xr * xr + xi * xi) * powerScale_;
+    void FeatureExtractor::fillPowerCache()
+    {
+        // The twiddle advances by a fixed rotation and is re-seeded exactly every kReseed bins, so
+        // the rounding a rotation adds never builds up past a few float ulps (far under 0.001 dB).
+        constexpr int kReseed = 32;
+        const float step = static_cast<float>(2.0 * M_PI) / static_cast<float>(kFftSize);
+        float ds, dc;
+        sincosf(step, &ds, &dc);
+
+        float c = 1.0f, s = 0.0f;
+        for (int k = cacheLo_; k < cacheHi_; k++)
+        {
+            if ((k - cacheLo_) % kReseed == 0)
+                sincosf(step * static_cast<float>(k), &s, &c);
+            power_[k] = unpackPower(k, c, s);
+            const float nc = c * dc - s * ds;
+            s = s * dc + c * ds;
+            c = nc;
+        }
     }
 
     float FeatureExtractor::bandPower(const int range[2]) const
@@ -256,6 +311,7 @@ namespace watson
         out.rmsDb = powerToDb(energy / static_cast<float>(kFftSize));
 
         fftForward(re_, im_);
+        fillPowerCache();
 
         auto level = [&](const int band[2])
         {

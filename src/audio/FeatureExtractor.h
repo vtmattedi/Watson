@@ -85,13 +85,21 @@ namespace watson
         static float populationStd(const float *values, int n);
 
     private:
-        // One-sided mean-square power of bin k, 1 <= k < kComplexFftSize.
+        // One-sided mean-square power of bin k, 1 <= k < kComplexFftSize, unpacked from the
+        // half-size transform.
+        float unpackPower(int k, float c, float s) const;
+        // The same, from the per-window cache where the bin is in it.
         float binPower(int k) const;
         float bandPower(const int range[2]) const;
+        // Unpacks every bin the bands use, once per window: each bin needs a twiddle, and on a
+        // core without an FPU a sincosf per bin (and per band that reads it) is most of a window.
+        void fillPowerCache();
 
         uint32_t *window_ = nullptr; // Hamming as float bits, n = 0 .. N/2
         float *re_ = nullptr;     // packed complex FFT, kComplexFftSize each
         float *im_ = nullptr;
+        float *power_ = nullptr;  // bin power, valid for [cacheLo_, cacheHi_)
+        int cacheLo_ = 0, cacheHi_ = 0;
         float powerScale_ = 0.0f; // 2 / (sum w)^2: one-sided doubling included
 
         BandPlan bands_{};

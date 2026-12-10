@@ -1,5 +1,4 @@
 #pragma once
-#define ENABLE_TCP 1
 // Raw PCM debug server. Build it out with -DENABLE_TCP=0 (platformio.ini
 // build_flags) or by changing the default below; nothing else in the firmware
 // refers to it when it is off.

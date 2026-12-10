@@ -9,14 +9,15 @@
 
 #include "../tcp/RawAudioTcp.h"
 #include "DetectorConfig.h"
+#include "Fft.h"
 
 namespace watson
 {
     // ------------------------------------------------------------------
     // NightMare declarations. Watson's whole public interface:
     //
-    //   acoustic:fan_detected         ManagedSensor<bool>   state
-    //   acoustic:compressor_detected  ManagedSensor<bool>   state
+    //   acoustic:fan                  ManagedSensor<bool>   state (fan detected)
+    //   acoustic:compressor           ManagedSensor<bool>   state (compressor detected)
     //   acoustic:beep                 ManagedEvent<std::string>  transient
     //
     // The two states are independent observations and both may be true; there
@@ -25,8 +26,8 @@ namespace watson
     // ------------------------------------------------------------------
     namespace
     {
-        ManagedSensor<bool> fanDetected("acoustic:fan_detected");
-        ManagedSensor<bool> compressorDetected("acoustic:compressor_detected");
+        ManagedSensor<bool> fanDetected("acoustic:fan");
+        ManagedSensor<bool> compressorDetected("acoustic:compressor");
         ManagedEvent<std::string> beepEvent("acoustic:beep");
 
 #if ENABLE_TCP
@@ -413,6 +414,9 @@ namespace watson
             (unsigned long)c.flatBlocks, (unsigned long)c.hardwareTransitions,
             capture_.simulateFlat() ? "  (SIMFLAT test hook on)" : "");
 
+        add("fft:         %s  avg_us=%lu  (window budget %lu us, cpu %lu MHz)\n", fftName(),
+            (unsigned long)fftAverageUs(), (unsigned long)(kHopMs * 1000UL),
+            (unsigned long)getCpuFrequencyMhz());
         add("analysis:    windows=%lu blocks_lost=%lu resets=%lu "
                  "avg_us=%lu max_us=%lu max_queue=%lu/%d beeps_lost=%lu\n",
                  (unsigned long)windows, (unsigned long)k.blocksLost,

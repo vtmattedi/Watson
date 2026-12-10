@@ -11,8 +11,8 @@ controller:
 
 | Resource                       | Type                   | Meaning                            |
 | ------------------------------ | ---------------------- | ---------------------------------- |
-| `acoustic:fan_detected`        | `ManagedSensor<bool>`  | indoor fan noise present, retained |
-| `acoustic:compressor_detected` | `ManagedSensor<bool>`  | compressor tone present, retained  |
+| `acoustic:fan`                 | `ManagedSensor<bool>`  | indoor fan noise present, retained |
+| `acoustic:compressor`          | `ManagedSensor<bool>`  | compressor tone present, retained  |
 | `acoustic:beep`                | `ManagedEvent<string>` | one event per accepted beep        |
 
 ## Hardware

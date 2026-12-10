@@ -7,23 +7,43 @@
 // layer, a network connection, Wi-Fi (broker + OTA) and OTA. It does not need
 // HTTP, WebSocket or LVGL.
 
-#define NM_FIRMWARE_VERSION "watson-1.0.0"
+// NightMare namespace of this installation (docs/architecture/namespaces.md in the library). The
+// gateway beacons with its namespace and a device on another one (or on the legacy layout) refuses
+// it, so this must match Holmes. Defined here or with -D, not in creds.h: the library reads it in a
+// file that never includes creds.h. `NAMESPACE <id>` overrides it at runtime.
+#ifndef NM_NAMESPACE
+#define NM_NAMESPACE "home"
+#endif
 
 #define NM_ENABLE_SETTINGS 1
 #define NM_ENABLE_RESOURCES 1
 #define NM_ENABLE_NETWORK 1
 #define NM_ENABLE_CONSOLE 1
 #define NM_ENABLE_WIFI 1
+// WATSON_ESPNOW_ONLY (set per environment in platformio.ini) builds MQTT out:
+// no MQTT client, no TLS, no failover controller. The ESP32-C3 does not have
+// the contiguous heap for a TLS session next to the audio pipeline
+// (mbedtls_ssl_setup -0x7F00), so it reports over ESP-NOW alone.
+#ifdef WATSON_ESPNOW_ONLY
+#define NM_ENABLE_MQTT 0
+#else
 #define NM_ENABLE_MQTT 1
+#endif
 #define NM_ENABLE_TELEMETRY 1
 #define NM_ENABLE_SCHEDULER 1
 #define NM_ENABLE_JOBS 1
 // The TLS broker connection validates certificates against the wall clock, so
-// SNTP is required even though Watson itself only uses uptime.
+// SNTP is required even though Watson itself only uses uptime. (Kept in the
+// ESP-NOW-only build too: it is cheap and keeps log timestamps meaningful.)
 #define NM_ENABLE_TIME_SYNC 1
 
 // OTA is NightMareNetwork's, not a second project-specific ArduinoOTA.
 #define NM_ENABLE_OTA 1
+// Firmware updates streamed over NightMare Network, through the gateway (docs/architecture/ota.md
+// in the library): the only update path an ESP-NOW-only Watson has away from the bench. The image
+// must be signed with a key listed here; the private key stays on the PC that runs nm-ota.
+#define NM_ENABLE_OTA_STREAM 1
+#define NM_OTA_TRUSTED_KEYS {"nm-2026", "c2e8de16d8f58ef16b3603985dfbaca8e8ec83fb39587889a7d5f86dfa7738f9"},
 #define NM_ENABLE_HTTP 0
 #define NM_ENABLE_WEBSOCKET 0
 #define NM_ENABLE_LVGL 0
@@ -54,3 +74,6 @@
 #define NM_SCHEDULER_OWN_TASK 0
 
 #define NM_LOG_LEVEL 2
+
+// POSIX TZ for UTC-3 (no DST): the sign is inverted in POSIX notation.
+#define NM_TIMEZONE "<-03>3"

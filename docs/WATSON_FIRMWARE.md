@@ -7,8 +7,8 @@ does not infer whether the air conditioner is on, or whether a command worked;
 the controller combines these with what it sent.
 
 ```text
-acoustic:fan_detected         ManagedSensor<bool>   retained state
-acoustic:compressor_detected  ManagedSensor<bool>   retained state
+acoustic:fan                  ManagedSensor<bool>   retained state (fan detected)
+acoustic:compressor           ManagedSensor<bool>   retained state (compressor detected)
 acoustic:beep                 ManagedEvent<String>  transient, never retained
 ```
 
@@ -47,7 +47,7 @@ broker credentials NightMareNetwork reads. Platform: pioarduino 55.03.39
 (Arduino 3.3.9 / ESP-IDF 5.5). Partitions: `src/OtaDual.csv` (two 1.9 MB OTA
 slots; the image is ~1.4 MB). USB flashing always works; OTA is additional.
 
-Serial is the NightMare console (`CONFIG LIST`, `> acoustic:fan_detected`, ...)
+Serial is the NightMare console (`CONFIG LIST`, `> acoustic:fan`, ...)
 plus two Watson commands. It never carries audio.
 
 ```text
@@ -197,7 +197,7 @@ Build it out with `-DENABLE_TCP=0` (`pio run -e esp32dev-notcp`).
 
 ## Microphone presence (hardware flag)
 
-`fan_detected` and `compressor_detected` declare NightMare's hardware policy
+`acoustic:fan` and `acoustic:compressor` declare NightMare's hardware policy
 with `REPORT_HW_CONNECTION`, so their manifest entries carry
 `hardware.connected`. The I2S SD input (GPIO4 on C3-Zero, GPIO33 on the
 classic ESP32) has the internal pulldown enabled, so

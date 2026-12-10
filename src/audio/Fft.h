@@ -15,9 +15,13 @@ namespace watson
     // real/imaginary, unnormalised: X[k] = sum x[n] e^{-2 pi i k n / M}.
     //
     // This is the only seam between the feature extractor and an FFT
-    // implementation. The firmware uses the arduinoFFT library (Fft.cpp); the
-    // host-side parity tests supply their own, so the extractor itself has no
-    // Arduino dependency.
+    // implementation. The firmware uses the arduinoFFT library where the core
+    // has an FPU and the fixed-point FixedFft where it does not (Fft.cpp); the
+    // extractor itself has no Arduino dependency.
     void fftInit();
     void fftForward(float *re, float *im);
+    // Which implementation this build uses, for WATSON STATS.
+    const char *fftName();
+    // Mean time of one transform so far (0 off the device).
+    uint32_t fftAverageUs();
 } // namespace watson

@@ -13,7 +13,7 @@ MSYS_NO_PATHCONV=1 docker run --rm -v "$root:/work" -w /work/validation/host gcc
       replay.cpp \
       ../../src/audio/FeatureExtractor.cpp ../../src/audio/WatsonCore.cpp \
       ../../src/audio/BeepDetector.cpp ../../src/audio/Fft.cpp \
-      ../../src/audio/SelfTest.cpp \
+      ../../src/audio/SelfTest.cpp ../../src/audio/FixedFft.cpp \
       /work/.pio/libdeps/esp32dev/arduinoFFT/src/arduinoFFT.cpp \
       -o replay -lm
 echo built "$here/replay"

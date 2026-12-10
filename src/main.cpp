@@ -2,6 +2,10 @@
 #include <NightMare.h>
 #include <esp_heap_caps.h>
 
+#include <esp_timer.h>
+
+#include "StatusLed.h"
+#include "audio/Fft.h"
 #include "audio/SelfTest.h"
 #include "audio/WatsonAcoustic.h"
 
@@ -18,8 +22,8 @@
 //
 // It listens and reports three independent observations over NightMare:
 //
-//   acoustic:fan_detected         state
-//   acoustic:compressor_detected  state
+//   acoustic:fan                  state (fan detected)
+//   acoustic:compressor           state (compressor detected)
 //   acoustic:beep                 event
 //
 // It does not infer whether the air conditioner is on, or whether a command
@@ -31,7 +35,7 @@
 //   RawAudioTcp    blocks -> PC debug stream      own task, drops under pressure
 //   WatsonAcoustic glue; the only code that talks to NightMare, from loop()
 //
-// Serial is the NightMare console (CONFIG LIST, > acoustic:fan_detected, ...)
+// Serial is the NightMare console (CONFIG LIST, > acoustic:fan, ...)
 // plus WATSON STATS. It never carries audio.
 // ============================================================
 
@@ -75,8 +79,34 @@ namespace
                                      : "microphone input restored";
             }
         }
+        else if (message.subcommand == "BENCH")
+        {
+            // The transform alone on a synthetic window, with the other tasks held off, so its
+            // cost is told apart from preemption. Interrupts still run.
+            static float re[watson::kComplexFftSize], im[watson::kComplexFftSize];
+            constexpr int kRuns = 10;
+            uint32_t totalUs = 0;
+            for (int r = 0; r < kRuns; r++)
+            {
+                for (int i = 0; i < watson::kComplexFftSize; i++)
+                {
+                    re[i] = 0.25f * sinf(0.05f * i) + 0.001f * (i % 7);
+                    im[i] = 0.25f * cosf(0.031f * i);
+                }
+                vTaskSuspendAll();
+                const int64_t t0 = esp_timer_get_time();
+                watson::fftForward(re, im);
+                const int64_t t1 = esp_timer_get_time();
+                xTaskResumeAll();
+                totalUs += static_cast<uint32_t>(t1 - t0);
+            }
+            char text[96];
+            snprintf(text, sizeof(text), "%s: %lu us per transform (%d runs, tasks held off)",
+                     watson::fftName(), (unsigned long)(totalUs / kRuns), kRuns);
+            result.response = text;
+        }
         else
-            result.response = "usage: WATSON STATS | SELFTEST | SIMFLAT ON|OFF";
+            result.response = "usage: WATSON STATS | SELFTEST | BENCH | SIMFLAT ON|OFF";
         return result;
     }
 } // namespace
@@ -91,6 +121,7 @@ void onOta(OTA_INFO info, int data)
     case OTA_START:
         lastPercent = -10;
         watson::gWatson.setMaintenance(true);
+        watson::statusled::setUpdating(true);
         Serial.println("# ota: update started");
         break;
     case OTA_PROGRESS:
@@ -105,6 +136,7 @@ void onOta(OTA_INFO info, int data)
         break;
     case OTA_ERROR:
         watson::gWatson.setMaintenance(false);
+        watson::statusled::setUpdating(false);
         Serial.printf("# ota: error %d\n", data);
         break;
     }
@@ -192,6 +224,7 @@ void setup()
 
     Serial.println();
     Serial.println("Watson acoustic observer");
+    watson::statusled::begin();
     Serial.printf("# heap: %lu free at boot\n", (unsigned long)heap_caps_get_free_size(MALLOC_CAP_8BIT));
 
     if (!watson::gWatson.begin())
@@ -240,6 +273,7 @@ void loop()
     manageMqttFailover();
 #endif
     watson::gWatson.pump();
+    watson::statusled::tick();
 
     // Short enough that a beep or a state change is published within a few
     // ms, long enough to leave the core to the analysis task.
